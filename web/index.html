@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TerraTrack fleet map</title>
+<meta name="claude:search" content="Live fleet tracking map: vehicles move along city roads in real time, zones drawn on the map raise alerts when vehicles enter or leave, and any vehicle's recent trip can be replayed. Also known as a GPS tracker dashboard, geofencing demo, vehicle tracking app.">
+<meta name="description" content="Live fleet tracking with geofence alerts and trip replay, built with ASP.NET Core, SignalR, PostGIS and MapLibre.">
+<meta name="theme-color" content="#2a1530">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232a1530'/%3E%3Cpath d='M32 10 50 54 32 44 14 54z' fill='%23ff5a2e'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="map" role="region" aria-label="Fleet map"></div>
+<aside id="panel">
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 27 29 16 23 5 29z" fill="#ff5a2e"/></svg><h1>TerraTrack</h1></div>
+    <span id="status" data-s="connecting">Connecting…</span>
+  </header>
+  <p id="mode" hidden></p>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="fleet">Fleet <b></b></button>
+    <button role="tab" data-tab="zones">Zones <b></b></button>
+    <button role="tab" data-tab="alerts">Alerts <b></b></button>
+  </div>
+  <section data-pane="fleet"><ul id="fleet" class="fleet"></ul></section>
+  <section data-pane="zones" hidden><div id="zones"></div></section>
+  <section data-pane="alerts" hidden><ul id="alerts" class="alerts"></ul></section>
+  <footer>Built by <a href="https://wadaln3ma.github.io">Abdulrahman Hamad</a> · <a href="https://github.com/wadaln3ma/terratrack">Code</a></footer>
+</aside>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

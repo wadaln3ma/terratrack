@@ -1,0 +1,34 @@
+services:
+  db:
+    # The official PostGIS images are built for amd64; on Apple silicon Docker runs them through Rosetta.
+    image: postgis/postgis:16-3.4
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: terratrack
+      POSTGRES_USER: terratrack
+      POSTGRES_PASSWORD: terratrack
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terratrack -d terratrack"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    environment:
+      ConnectionStrings__Db: Host=db;Database=terratrack;Username=terratrack;Password=terratrack
+    ports:
+      - "8080:8080"
+    volumes:
+      - routes:/app/data   # road routes are fetched once and kept here
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  routes:
