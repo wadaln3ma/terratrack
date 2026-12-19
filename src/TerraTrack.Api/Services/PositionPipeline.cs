@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
 using TerraTrack.Api.Data;
 using TerraTrack.Api.Hubs;
+using Position = TerraTrack.Api.Data.Position;
 
 namespace TerraTrack.Api.Services;
 
