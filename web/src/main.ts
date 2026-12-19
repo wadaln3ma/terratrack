@@ -37,15 +37,23 @@ const S = {
 $('#mode').textContent = source.mode === 'demo' ? 'Demo: the fleet is simulated in your browser' : '';
 $('#mode').hidden = source.mode !== 'demo';
 
-const map = new MapLibre({
-  container: 'map', style: STYLE, center: [46.68, 24.77], zoom: 10.4, attributionControl: { compact: true },
-});
+function hasWebGL() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
+}
+// Without WebGL there is no map, but the fleet list, zones and alerts still work.
+const map = hasWebGL()
+  ? new MapLibre({ container: 'map', style: STYLE, center: [46.68, 24.77], zoom: 10.4, attributionControl: { compact: true } })
+  : null;
+if (!map) $('#map').innerHTML = "<p class='nomap'>This browser can't draw the map because WebGL is turned off. The fleet list, zones and alerts still work.</p>";
+// If the base map hasn't arrived after 8 s, carry on over a plain background.
+let styleLoaded = false;
+const styleTimer = window.setTimeout(() => { if (map && !styleLoaded) map.setStyle(BLANK); }, 8000);
 if (params.has('debug')) Object.assign(window, { map });
-map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
+map?.addControl(new NavigationControl({ showCompass: true }), 'top-right');
 
 /* ---------- map layers ---------- */
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
-const src = (id: string) => map.getSource(id) as GeoJSONSource | undefined;
+const src = (id: string) => map?.getSource(id) as GeoJSONSource | undefined;
 
 function arrowIcon(): ImageData {
   const s = 64, c = document.createElement('canvas'); c.width = c.height = s;
@@ -55,9 +63,12 @@ function arrowIcon(): ImageData {
   return g.getImageData(0, 0, s, s);
 }
 
-map.on('load', () => {
+map?.on('style.load', () => {
+  if (!map) return;
+  styleLoaded = true;
+  clearTimeout(styleTimer);
   const glyphs = !!map.getStyle().glyphs;
-  map.addImage('arrow', arrowIcon(), { sdf: true, pixelRatio: 2 });
+  if (!map.hasImage('arrow')) map.addImage('arrow', arrowIcon(), { sdf: true, pixelRatio: 2 });
   for (const id of ['zones', 'track', 'draw', 'vehicles', 'head']) map.addSource(id, { type: 'geojson', data: fc([]) });
 
   map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#e8401c', 'fill-opacity': 0.1 } });
@@ -79,17 +90,21 @@ map.on('load', () => {
     map.addLayer({ id: 'veh-label', type: 'symbol', source: 'vehicles', layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'text-offset': [0, 1.7], 'text-anchor': 'top', 'text-font': ['Noto Sans Bold'], 'text-optional': true }, paint: { 'text-color': '#2a1530', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
   }
 
-  map.on('click', (e: MapMouseEvent) => {
-    if (S.drawing) { S.drawing.corners.push([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]); S.drawing.error = ''; drawPreview(); renderZones(); return; }
-    const hit = map.queryRenderedFeatures(e.point, { layers: ['veh-halo', 'veh-arrow'] })[0];
-    if (hit) select(Number(hit.properties!.id));
-  });
-  for (const l of ['veh-halo', 'veh-arrow']) {
-    map.on('mouseenter', l, () => { if (!S.drawing) map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', l, () => { if (!S.drawing) map.getCanvas().style.cursor = ''; });
-  }
-  void boot();
+  setZones(S.zones);
+  drawPreview();
+  map.setPadding(panelPadding());
 });
+
+map?.on('click', (e: MapMouseEvent) => {
+  if (S.drawing) { S.drawing.corners.push([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]); S.drawing.error = ''; drawPreview(); renderZones(); return; }
+  const hit = map!.queryRenderedFeatures(e.point, { layers: ['veh-halo', 'veh-arrow'] })[0];
+  if (hit) select(Number(hit.properties!.id));
+});
+for (const l of ['veh-halo', 'veh-arrow']) {
+  map?.on('mouseenter', l, () => { if (!S.drawing) map!.getCanvas().style.cursor = 'pointer'; });
+  map?.on('mouseleave', l, () => { if (!S.drawing) map!.getCanvas().style.cursor = ''; });
+}
+
 
 /* ---------- data flow ---------- */
 async function boot() {
@@ -128,7 +143,7 @@ function onPositions(batch: Live[]) {
     S.motion.set(p.vehicleId, { from: m ? current(m, now) : p, to: p, t: now });
   }
   updateFleetRows();
-  if (S.follow && S.selected !== null) { const m = S.motion.get(S.selected); if (m) map.easeTo({ center: [m.to.lon, m.to.lat], duration: 900 }); }
+  if (S.follow && S.selected !== null) { const m = S.motion.get(S.selected); if (m) map?.easeTo({ center: [m.to.lon, m.to.lat], duration: 900 }); }
 }
 
 function status(s: string) {
@@ -248,7 +263,7 @@ function select(id: number | null) {
   renderFleet();
   if (S.tab !== 'fleet') { S.tab = 'fleet'; renderTabs(); }
   const m = id !== null ? S.motion.get(id) : null;
-  if (m) map.easeTo({ center: [m.to.lon, m.to.lat], zoom: Math.max(map.getZoom(), 13), duration: reduceMotion ? 0 : 800 });
+  if (m) map?.easeTo({ center: [m.to.lon, m.to.lat], zoom: Math.max(map.getZoom(), 13), duration: reduceMotion ? 0 : 800 });
   document.querySelector(`#fleet li[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -257,8 +272,7 @@ function panelPadding() {
   const p = $('#panel').getBoundingClientRect(), wide = innerWidth > 760;
   return wide ? { left: p.right, top: 0, right: 0, bottom: 0 } : { left: 0, right: 0, top: 0, bottom: Math.max(0, innerHeight - p.top) };
 }
-map.on('load', () => map.setPadding(panelPadding()));
-addEventListener('resize', () => map.setPadding(panelPadding()));
+addEventListener('resize', () => map?.setPadding(panelPadding()));
 
 /* ---------- replay ---------- */
 async function replay(minutes: number) {
@@ -274,7 +288,7 @@ async function replay(minutes: number) {
     const color = S.vehicles.get(id)?.color ?? '#555';
     src('track')?.setData(fc([{ type: 'Feature', properties: { color }, geometry: { type: 'LineString', coordinates: track.points.map(p => [p[0], p[1]]) } }]));
     const b = track.points.reduce((acc, p) => acc.extend([p[0], p[1]]), new LngLatBounds([track.points[0][0], track.points[0][1]], [track.points[0][0], track.points[0][1]]));
-    map.fitBounds(b as LngLatBoundsLike, { padding: 40, maxZoom: 15, duration: reduceMotion ? 0 : 900 });
+    map?.fitBounds(b as LngLatBoundsLike, { padding: 40, maxZoom: 15, duration: reduceMotion ? 0 : 900 });
     document.querySelectorAll('[data-win]').forEach(x => x.setAttribute('aria-pressed', String(Number((x as HTMLElement).dataset.win) === minutes)));
     renderReplayControls();
   } catch (e) { box.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`; }
@@ -331,11 +345,11 @@ function renderZones() {
     $('#zone-cancel').onclick = stopDrawing;
     name.onkeydown = e => { if (e.key === 'Enter' && d.corners.length >= 3) saveZone(); };
   } else {
-    $('#zone-new').onclick = () => { S.drawing = { corners: [], error: '' }; draftName = ''; map.getCanvas().style.cursor = 'crosshair'; renderZones(); };
+    $('#zone-new').onclick = () => { S.drawing = { corners: [], error: '' }; draftName = ''; if (map) map.getCanvas().style.cursor = 'crosshair'; renderZones(); };
     document.querySelectorAll<HTMLButtonElement>('[data-z]').forEach(b => b.onclick = () => {
       const z = S.zones.find(x => x.id === Number(b.dataset.z)); if (!z) return;
       const bb = z.coordinates.reduce((acc, c) => acc.extend(c), new LngLatBounds(z.coordinates[0], z.coordinates[0]));
-      map.fitBounds(bb, { padding: 40, maxZoom: 15, duration: reduceMotion ? 0 : 700 });
+      map?.fitBounds(bb, { padding: 40, maxZoom: 15, duration: reduceMotion ? 0 : 700 });
     });
     document.querySelectorAll<HTMLButtonElement>('[data-del]').forEach(b => b.onclick = async () => {
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Confirm delete'; b.classList.add('danger'); return; }
@@ -370,7 +384,7 @@ async function saveZone() {
 }
 
 function stopDrawing() {
-  S.drawing = null; map.getCanvas().style.cursor = ''; drawPreview(); renderZones();
+  S.drawing = null; if (map) map.getCanvas().style.cursor = ''; drawPreview(); renderZones();
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && S.drawing) stopDrawing(); });
 
@@ -391,3 +405,4 @@ function toast(a: Alert) {
 }
 
 renderAll();
+void boot();
